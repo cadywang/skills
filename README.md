@@ -63,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/cadywang/serial-debug-bridge/main/c
 
 | skill | 目录 | 用途 |
 | --- | --- | --- |
-| `serial-debug-bridge` | `skills/serial-debug-bridge/` | 通用远端串口桥：连接检查、执行命令、push/pull、交互 shell、复位和基础排障 |
+| `serial-debug-bridge` | `skills/serial-debug-bridge/` | 通用远端串口桥：连接检查、执行命令、push/pull、交互 shell、复位和基础排障；可复用常驻反向隧道访问 client 的 adb server |
 | `reverse-ssh-scp` | `skills/reverse-ssh-scp/` | 设备 SSH 可用时，通过反向隧道用 scp -O 传文件，并恢复 host key、authorized_keys 和 known_hosts |
 | `lk-console-rescue` | `skills/lk-console-rescue/` | 进入 Realtek LK 或 USB rescue，处理 rtkemmc、BCB、eMMC 和 WIC 镜像校验 |
 | `kernel-misra-c` | `skills/kernel-misra-c/` | 编写、修改或审查 C 代码时应用 Linux 内核 coding style 与 MISRA C 约束，并记录偏差和验证证据 |

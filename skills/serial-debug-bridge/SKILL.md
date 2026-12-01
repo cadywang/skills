@@ -1,6 +1,6 @@
 ---
 name: serial-debug-bridge
-description: 通过 serial-debug-bridge 在 server 侧操作接在 client 串口上的嵌入式开发板：链路检查、命令执行、交互 shell、串口 push/pull、复位和基础排障。适用于串口不在本机，或需要 sdb/devctl/serial_agent、COM/ttyUSB、TCP/SSH 的场景；不用于设备 SSH 大文件传输或 bootloader/分区刷写。
+description: 通过 serial-debug-bridge 在 server 侧操作接在 client 串口上的嵌入式开发板：链路检查、命令执行、交互 shell、串口 push/pull、复位和基础排障。适用于串口不在本机，或需要 sdb/devctl/serial_agent、COM/ttyUSB、TCP/SSH、反向隧道与 client adb server 的场景；不用于设备 SSH 大文件传输或 bootloader/分区刷写。
 metadata:
   short-description: 通过远端串口操作嵌入式开发板
 ---
@@ -87,6 +87,20 @@ $S exec "command -v busybox base64 openssl awk od md5sum"
 - agent 单线程，不要并发发起多个 `sdb`。
 - 传输超时：`SDB_TIMEOUT=0` 关闭外层超时，或 `SDB_EXTRA="-q" SDB_TIMEOUT=600`。
 
+## 反向隧道上的 adb server
+
+server 需要访问 client 上的 adb server 时，不要给每个交互式 SSH 会话加
+`RemoteForward`：第二个会话抢不到远端端口，只会打印 warning。在同一条
+**常驻**反向隧道上再挂一条：
+
+```text
+-R 127.0.0.1:9000:127.0.0.1:5037
+```
+
+server 侧用 `adb -P 9000 devices`（或 `ANDROID_ADB_SERVER_PORT=9000 adb devices`）。
+Windows OpenSSH 不支持 ControlMaster，不能热加转发，改完必须重启隧道。
+完整配置与排错见 `references/adb-over-ssh.md`。
+
 ## 快速排障
 
 | 现象 | 先做什么 |
@@ -98,10 +112,12 @@ $S exec "command -v busybox base64 openssl awk od md5sum"
 | shell 提示符变成 `>` | 发送 Ctrl-C；必要时交互 shell 手动处理，`reset` 仅作兜底 |
 | `verified=False` | 重试；持续失败则降波特率或先压缩文件 |
 | agent 停不下来 / 串口 busy | 先 `$S shutdown`；连不上就到 client 跑 `stop-agent` 脚本 |
+| server 上的 adb 看不到设备 | adb server 在 client 上，不是串口问题：确认常驻隧道有 `-R 127.0.0.1:9000:127.0.0.1:5037`、client 的 `127.0.0.1:5037` 在监听、server 用 `adb -P 9000 devices`；见 `references/adb-over-ssh.md` |
 
 详细步骤、命令和日志判读：
 
 - 普通排障、登录恢复、agent 进程：`references/troubleshooting.md`
+- 反向隧道上复用 adb server：`references/adb-over-ssh.md`
 - 确认是桥的 bug：`references/upstream-fixes.md`
 
 ## 安全
