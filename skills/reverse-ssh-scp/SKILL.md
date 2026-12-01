@@ -29,6 +29,21 @@ server: scp/ssh -> 127.0.0.1:<remote-port>
 
 反向隧道由 client 建立，server 只访问自己的回环地址。不要把设备 SSH 暴露到公网。
 
+### 先定位 `<remote-port>`
+
+端口不是固定值，别猜。逐条读 banner，出现 `SSH-2.0-dropbear` 的就是设备：
+
+```bash
+ss -ltn | grep '127.0.0.1:'                       # 候选端口
+for p in 2222 2322 15037; do
+  printf '%-6s ' "$p"
+  timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$p; head -c 40 <&3" 2>/dev/null | head -1
+  echo
+done
+```
+
+本环境实测设备端口是 `2222`。
+
 ## 正常传输
 
 ```bash
@@ -64,6 +79,23 @@ ssh -o BatchMode=yes -p <remote-port> root@127.0.0.1 \
 5. 恢复 server 公钥到设备的 `authorized_keys`，权限为 `700` / `600`。
 6. 清理 server 上的旧 known_hosts：`ssh-keygen -R "[127.0.0.1]:<remote-port>"`。
 7. 重新跑上面的端到端验证。
+
+### 重刷后公钥丢失怎么办
+
+重刷 rootfs 会冲掉 `/root/.ssh/authorized_keys`。两条路：
+
+- 镜像的 dropbear 带 `-B`（`/etc/default/dropbear` 里 `DROPBEAR_EXTRA_ARGS=" -B"`）时，
+  root 又是空密码，`ssh/scp -o BatchMode=yes` **无需公钥即可登录**（安全性差，仅限开发板）；
+- 没开 `-B` 时，只能用串口兜底装公钥：
+
+  ```bash
+  # server 侧：串口登录 root 后执行
+  mkdir -p /root/.ssh
+  printf '%s\n' '<server 的 id_rsa.pub 内容>' >> /root/.ssh/authorized_keys
+  chmod 700 /root/.ssh; chmod 600 /root/.ssh/authorized_keys
+  ```
+
+  串口侧走 `serial-debug-bridge` 或 `lk-console-rescue/scripts/raw-console.py`。
 
 完整命令、权限设置和验证流程见 `references/scp-reverse-tunnel.md`。
 

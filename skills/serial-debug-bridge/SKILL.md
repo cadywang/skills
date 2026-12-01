@@ -91,6 +91,8 @@ $S exec "command -v busybox base64 openssl awk od md5sum"
 
 | 现象 | 先做什么 |
 | --- | --- |
+| `info` 回空 `ERR: `、`exec` 回 `ERR: Password:` | agent 处于 **raw 模式**：请求被当成字节发到设备串口。改用 raw 桥（`lk-console-rescue/scripts/raw-console.py`） |
+| `info` 返回 `ERR: INFO` | 该端点已是 **raw agent**（raw 不支持协议命令），不是链路故障；改用 raw helper，或在 client 重启协议 agent |
 | `agent closed the connection` 或莫名超时 | 跑 `sdb-check.sh --ports`，排查端口抢占；必要时改连 `127.0.0.2:port` |
 | 设备停在 `login:` | 不要反复 `exec`；先通过 `$S shell` 或 raw 模式以 root 登录 |
 | shell 提示符变成 `>` | 发送 Ctrl-C；必要时交互 shell 手动处理，`reset` 仅作兜底 |

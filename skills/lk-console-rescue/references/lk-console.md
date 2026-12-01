@@ -106,7 +106,9 @@ cat /sys/class/block/mmcblk0p30/size
 
 ## USB rescue + dd
 
-需要直接从 USB 镜像写块设备时，优先用 rescue：
+需要直接从 USB 镜像写块设备时，优先用 rescue。`boot ru` 会从 **U 盘**读取
+`rescue.emmc.dtb`、`emmc.uImage`、`rescue.root.emmc.cpio.gz_pad.img` 三个文件
+（约 30 秒进入 `/ #`），缺任何一个都会失败：
 
 ```text
 boot ru
@@ -124,24 +126,41 @@ rtk_installer 自动执行脚本
 
 必须在 LK 执行 `boot ru`，进入 `/ #` rescue shell 后手工 `dd`。
 
-1. U 盘上不要保留 `install.img`。如果已存在，先移除；或在 rescue shell 中立即执行：
+1. **`install.img` 必须在 `boot ru` 之前就从 U 盘删除或改名。**
 
-```sh
-mv /mnt/usb/install.img /mnt/usb/install.img.disabled 2>/dev/null || true
-```
+   rescue 启动脚本 S90LoaderM 会拉起 `loader_m`，在 `/ #` 出现之前就自动尝试：
+
+   ```sh
+   tar xvf /mnt/usb/install.img -C / rtk_installer
+   tar xvf /mnt/usb/install.img -C / install_a
+   ```
+
+   只要 U 盘上留着 `install.img`，它就会被**自动解包并执行 installer**，没有人工确认环节；
+   进了 rescue shell 再 `mv` 已经太晚，只能停机、回宿主机改名后重来。
+   U 盘没有该文件时，日志里的 `Can not execute command ... Try another` /
+   `loader [0]: Execute failed!` 属于正常噪声，可忽略。
 
 2. 确认目标设备、U 盘文件和 WIC 哈希：
 
 ```sh
 ls -l /mnt/usb/*.wic
 sha256sum /mnt/usb/<your-image>.wic
+cat /sys/class/block/mmcblk0/size   # eMMC，必须与 sda 不同
+cat /sys/class/block/sda/size       # U 盘
+mount | grep -E 'mmcblk|/mnt'       # 目标盘不应被挂载
+fdisk -l /mnt/usb/<your-image>.wic  # 确认是整盘 WIC
 ```
 
-3. 取出 WIC 的实际字节数，供写入和回读使用：
+   `fdisk -l` 能直接读文件：只有 GPT 里含 `part_area` / `trust_fw_*` / `bootcode_*` /
+   `yocto_*` 的**整盘 WIC** 才能写 `/dev/mmcblk0`；分区或 rootfs WIC 写整盘会冲掉
+   GPT 和 bootloader。
+
+3. 取出 WIC 的实际字节数，供写入和回读使用。
+   rescue 的 busybox **没有 `stat`**，`wc -c` 是常态路径而不是兜底：
 
 ```sh
 WIC=/mnt/usb/<your-image>.wic
-WIC_SIZE=$(stat -c %s "$WIC" 2>/dev/null || wc -c < "$WIC")
+WIC_SIZE=$(wc -c < "$WIC")
 echo "$WIC_SIZE"
 ```
 
@@ -248,6 +267,11 @@ sha256sum /dev/mmcblk0p30 /dev/mmcblk0p26
 - 只写非活动槽，不要把 A 槽 rootfs 直接克隆到 B 槽。
 
 ## 回写 BCB
+
+> 偏移警告：`153`（`0x99`）只对本仓库验证过的旧布局成立。新镜像的 GPT 可能根本没有
+> `misc` 分区（启动日志会出现 `Error unable to find partition : [misc]`、
+> `Failed to get emmc partition_b addr`）。换镜像或换板型前必须重新确认 BCB 位置，
+> 禁止复用这里的扇区号。
 
 rescue shell 可直接回写 USB 上的 512-byte BCB：
 
